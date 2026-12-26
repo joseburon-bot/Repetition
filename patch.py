@@ -1,74 +1,23 @@
-import re, pathlib, shutil
-
-root = pathlib.Path('.')
-
-# === 1. Nettoyage des anciens MainActivity (évite le "duplicate class") ===
-android_java = root / 'android/app/src/main/java'
-if android_java.exists():
-    for p in android_java.rglob('MainActivity.java'):
-        print(f'Suppression ancien MainActivity: {p}')
-        p.unlink()
-
-# === 2. Création du bon package et copie des fichiers Java ===
-jdir = root / 'android/app/src/main/java/com/azzura/skipperais'
-jdir.mkdir(parents=True, exist_ok=True)
-
-shutil.copy('NmeaNetPlugin.java', jdir / 'NmeaNetPlugin.java')
-shutil.copy('MainActivity.java', jdir / 'MainActivity.java')
-print('MainActivity.java et NmeaNetPlugin.java copiés dans com.azzura.skipperais')
-
-# === 3. Permissions ===
-mf = root / 'android/app/src/main/AndroidManifest.xml'
-t = mf.read_text()
-perms = [
-    'android.permission.INTERNET',
-    'android.permission.ACCESS_NETWORK_STATE',
-    'android.permission.ACCESS_WIFI_STATE',
-    'android.permission.CHANGE_WIFI_MULTICAST_STATE',
-    'android.permission.ACCESS_FINE_LOCATION',
-    'android.permission.ACCESS_COARSE_LOCATION',
-    'android.permission.WAKE_LOCK'
-]
-for p in perms:
-    if p not in t:
-        t = t.replace('</manifest>', f'    <uses-permission android:name="{p}" />\n</manifest>')
-mf.write_text(t)
-
-# === 4. Forcer minSdk 24 + targetSdk 27 (compatible Tab A6 Android 8.1) ===
-gf = root / 'android/app/build.gradle'
-g = gf.read_text()
-
-g = re.sub(r'minSdkVersion\s+\d+', 'minSdkVersion 24', g)
-g = re.sub(r'targetSdkVersion\s+\d+', 'targetSdkVersion 27', g)
-g = re.sub(r'minSdk\s+\d+', 'minSdk 24', g)
-g = re.sub(r'targetSdk\s+\d+', 'targetSdk 27', g)
-
-# On n'ajoute PLUS de signingConfigs (évite l'erreur de mot de passe)
-# Le build debug utilisera la clé de debug par défaut d'Android
-
-gf.write_text(g)
-
-# === 5. Icônes ===
-res = root / 'android/app/src/main/res'
-for d in res.glob('mipmap-*'):
-    for n, src in (('ic_launcher', 'icon.png'), ('ic_launcher_round', 'icon.png'), ('ic_launcher_foreground', 'icon_foreground.png')):
-        dest = d / (n + '.png')
-        try:
-            shutil.copy(src, dest)
-        except Exception:
-            pass
-
-(res / 'values/skipper_icon.xml').write_text('<resources><color name="skipper_icon_bg">#0B1E33</color></resources>')
-
-xml = '''<?xml version="1.0" encoding="utf-8"?>
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/skipper_icon_bg"/>
-    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
-</adaptive-icon>
-'''
-anydpi = res / 'mipmap-anydpi-v26'
-anydpi.mkdir(parents=True, exist_ok=True)
-for n in ('ic_launcher.xml', 'ic_launcher_round.xml'):
-    (anydpi / n).write_text(xml)
-
-print('patch ok - minSdk 24 / targetSdk 27 + sans signature custom (compatible Tab A6)')
+import os, shutil, glob, re
+from PIL import Image
+main = 'android/app/src/main'
+java = main + '/java/fr/azzura/skipper'
+for f in ('NmeaNetPlugin.java', 'MainActivity.java'):
+    shutil.copy(f, java)
+p = main + '/AndroidManifest.xml'
+s = open(p).read()
+perms = ['INTERNET', 'ACCESS_NETWORK_STATE', 'ACCESS_WIFI_STATE', 'CHANGE_WIFI_MULTICAST_STATE',
+         'ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'VIBRATE']
+add = ''.join(f'    <uses-permission android:name="android.permission.{x}" />\n' for x in perms if f'.{x}"' not in s)
+open(p, 'w').write(s.replace('</manifest>', add + '</manifest>'))
+icon = Image.open('icon-512.png').convert('RGBA')
+for d, k in {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}.items():
+    for name, size in (('ic_launcher', 48), ('ic_launcher_round', 48), ('ic_launcher_foreground', 108)):
+        n = int(size * k)
+        icon.resize((n, n), Image.LANCZOS).save(f'{main}/res/mipmap-{d}/{name}.png')
+g = 'android/app/build.gradle'
+s = open(g).read()
+s = re.sub(r'versionCode \d+', 'versionCode ' + os.environ.get('GITHUB_RUN_NUMBER', '1'), s)
+open(g, 'w').write(s)
+os.makedirs(os.path.expanduser('~/.android'), exist_ok=True)
+shutil.copy('skipper.keystore', os.path.expanduser('~/.android/debug.keystore'))
