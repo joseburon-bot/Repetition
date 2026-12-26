@@ -43,28 +43,8 @@ g = re.sub(r'targetSdkVersion\s+\d+', 'targetSdkVersion 27', g)
 g = re.sub(r'minSdk\s+\d+', 'minSdk 24', g)
 g = re.sub(r'targetSdk\s+\d+', 'targetSdk 27', g)
 
-# Signing config
-block = """
-    signingConfigs {
-        debug {
-            storeFile file('../../skipper.keystore')
-            storePassword 'skipper123'
-            keyAlias 'skipper'
-            keyPassword 'skipper123'
-            storeType 'pkcs12'
-        }
-    }
-"""
-if 'signingConfigs' not in g:
-    g = re.sub(r'(\nandroid\s*\{)', lambda m: m.group(1) + block, g, count=1)
-
-if 'signingConfig signingConfigs.debug' not in g:
-    g = re.sub(
-        r'(buildTypes\s*\{[^}]*debug\s*\{)',
-        r'\1\n            signingConfig signingConfigs.debug',
-        g,
-        count=1
-    )
+# On n'ajoute PLUS de signingConfigs (évite l'erreur de mot de passe)
+# Le build debug utilisera la clé de debug par défaut d'Android
 
 gf.write_text(g)
 
@@ -91,4 +71,4 @@ anydpi.mkdir(parents=True, exist_ok=True)
 for n in ('ic_launcher.xml', 'ic_launcher_round.xml'):
     (anydpi / n).write_text(xml)
 
-print('patch ok - minSdk 24 / targetSdk 27 + nettoyage MainActivity (compatible Tab A6)')
+print('patch ok - minSdk 24 / targetSdk 27 + sans signature custom (compatible Tab A6)')
